@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fairypeony Outfit Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=DM+Serif+Display&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-bar">
+        <div>
+          <p class="eyebrow">Fairypeony Inspired</p>
+          <h1>Outfit Studio</h1>
+        </div>
+        <div class="bar-actions">
+          <button id="randomizeBtn" class="btn btn-ghost">Random Outfit</button>
+          <button id="clearBtn" class="btn btn-main">Clear</button>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel closet-panel">
+          <h2>Closet</h2>
+          <p class="panel-note">
+            Drag items to the canvas. You can layer multiple tops, bottoms, and more.
+          </p>
+          <p id="catalogMeta" class="panel-note panel-count"></p>
+
+          <label class="search-label" for="searchInput">Search</label>
+          <input
+            id="searchInput"
+            class="search"
+            type="text"
+            placeholder="Try: hoodie, jeans, skirt..."
+            autocomplete="off"
+          />
+
+          <div id="categoryFilters" class="filters" role="tablist" aria-label="Category filters"></div>
+
+          <div id="catalogList" class="catalog-list" aria-live="polite"></div>
+        </aside>
+
+        <section class="panel board-panel">
+          <div class="board-head">
+            <h2>Drag & Build</h2>
+            <p>Drop to add, drag to move, and use +/- to resize</p>
+          </div>
+          <div id="outfitBoard" class="outfit-board" aria-label="Outfit canvas">
+            <div id="placedLayer" class="placed-layer"></div>
+          </div>
+        </section>
+
+        <aside class="panel summary-panel">
+          <h2>Current Outfit</h2>
+          <div id="slotSummary" class="slot-summary"></div>
+          <a
+            class="site-link"
+            href="https://fairypeony.com/collections/clothing"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Browse More on Fairypeony</a
+          >
+        </aside>
+      </main>
+    </div>
+    <script src="./products.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
