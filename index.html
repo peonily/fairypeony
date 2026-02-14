@@ -21,6 +21,7 @@
         </div>
         <div class="bar-actions">
           <button id="randomizeBtn" class="btn btn-ghost">Random Outfit</button>
+          <button id="saveBtn" class="btn btn-ghost">Save Image</button>
           <button id="clearBtn" class="btn btn-main">Clear</button>
         </div>
       </header>
@@ -50,7 +51,10 @@
         <section class="panel board-panel">
           <div class="board-head">
             <h2>Drag & Build</h2>
-            <p>Drop to add, drag to move, and use +/- to resize</p>
+            <div class="board-head-actions">
+              <p>Drop to add, drag to move, and use +/- to resize</p>
+              <button id="boardSaveBtn" class="btn btn-ghost" hidden>Save Image</button>
+            </div>
           </div>
           <div id="outfitBoard" class="outfit-board" aria-label="Outfit canvas">
             <div id="placedLayer" class="placed-layer"></div>

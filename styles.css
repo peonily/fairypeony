@@ -10,6 +10,10 @@
   --ok: #2f7e4f;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -70,6 +74,11 @@ h1 {
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-main {
@@ -270,7 +279,15 @@ h1 {
   margin-bottom: 8px;
 }
 
-.board-head p {
+.board-head-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.board-head-actions p {
   margin: 0;
   color: var(--muted);
   font-size: 13px;

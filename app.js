@@ -79,11 +79,26 @@ function normalizeUrl(url) {
   return url;
 }
 
+const IMAGE_WATERMARK_HINTS = ["fairypeony", "watermark"];
+
+function watermarkPenalty(url) {
+  const lower = String(url || "").toLowerCase();
+  return IMAGE_WATERMARK_HINTS.reduce((sum, hint) => (lower.includes(hint) ? sum + 10 : sum), 0);
+}
+
+function preferNonWatermarked(images) {
+  return images
+    .map((src, index) => ({ src, index, penalty: watermarkPenalty(src) }))
+    .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
+    .map((entry) => entry.src);
+}
+
 function normalizeImages(images) {
   if (!Array.isArray(images)) {
     return [];
   }
-  return images.map((src) => normalizeUrl(String(src || "").trim())).filter(Boolean);
+  const normalized = images.map((src) => normalizeUrl(String(src || "").trim())).filter(Boolean);
+  return preferNonWatermarked(normalized);
 }
 
 function normalizePrice(value) {
@@ -141,6 +156,8 @@ const els = {
   slotSummary: document.getElementById("slotSummary"),
   randomizeBtn: document.getElementById("randomizeBtn"),
   clearBtn: document.getElementById("clearBtn"),
+  saveBtn: document.getElementById("saveBtn"),
+  boardSaveBtn: document.getElementById("boardSaveBtn"),
 };
 
 const state = {
@@ -159,6 +176,23 @@ function clamp(value, min, max) {
 
 function getById(id) {
   return productById.get(id);
+}
+
+function updateSaveButtonState() {
+  const hasOutfit = state.placed.length > 0;
+
+  if (els.saveBtn) {
+    els.saveBtn.disabled = !hasOutfit;
+    els.saveBtn.title = hasOutfit
+      ? "Download your current outfit as an image."
+      : "Add items to the board to enable saving.";
+  }
+
+  if (els.boardSaveBtn) {
+    els.boardSaveBtn.hidden = !hasOutfit;
+    els.boardSaveBtn.disabled = !hasOutfit;
+    els.boardSaveBtn.title = "Download your current outfit as an image.";
+  }
 }
 
 function findBySlot(slot) {
@@ -458,6 +492,7 @@ function renderBoard() {
         els.placedLayer.appendChild(el);
       }
     });
+  updateSaveButtonState();
 }
 
 function renderSummary() {
@@ -636,6 +671,175 @@ function bindCatalogInfiniteScroll() {
   });
 }
 
+function waitForImageLoad(img) {
+  return new Promise((resolve, reject) => {
+    if (!img) {
+      reject(new Error("Missing image element"));
+      return;
+    }
+    if (img.complete && img.naturalWidth > 0) {
+      resolve(img);
+      return;
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Image failed to load"));
+  });
+}
+
+function drawContain(ctx, img, x, y, w, h) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) {
+    return;
+  }
+  const scale = Math.min(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+async function loadImageForCanvas(src, objectUrls, cache) {
+  if (!src) {
+    return null;
+  }
+  if (cache.has(src)) {
+    return cache.get(src);
+  }
+  const promise = (async () => {
+    const response = await fetch(src, { mode: "cors", credentials: "omit" });
+    if (!response.ok) {
+      throw new Error(`Failed to fetch image (HTTP ${response.status})`);
+    }
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    objectUrls.push(objectUrl);
+
+    const img = new Image();
+    img.decoding = "async";
+    img.src = objectUrl;
+    await waitForImageLoad(img);
+    return img;
+  })();
+
+  cache.set(src, promise);
+  return promise;
+}
+
+async function exportBoardImage() {
+  if (!els.outfitBoard) {
+    return;
+  }
+
+  const boardRect = els.outfitBoard.getBoundingClientRect();
+  if (boardRect.width <= 0 || boardRect.height <= 0) {
+    return;
+  }
+
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(boardRect.width * dpr);
+  canvas.height = Math.round(boardRect.height * dpr);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas is not available");
+  }
+  ctx.scale(dpr, dpr);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, boardRect.width, boardRect.height);
+
+  const objectUrls = [];
+  const cache = new Map();
+
+  try {
+    const drawList = state.placed
+      .slice()
+      .sort((a, b) => a.z - b.z)
+      .map((entry) => {
+        const el = els.placedLayer.querySelector(`[data-placed-id=\"${entry.id}\"]`);
+        if (!el) {
+          return null;
+        }
+        const imgEl = el.querySelector("img");
+        const rect = (imgEl || el).getBoundingClientRect();
+        const src = imgEl ? imgEl.currentSrc || imgEl.src || "" : "";
+        return { entry, rect, src };
+      })
+      .filter(Boolean);
+
+    for (const item of drawList) {
+      const x = item.rect.left - boardRect.left;
+      const y = item.rect.top - boardRect.top;
+      const w = item.rect.width;
+      const h = item.rect.height;
+      if (w <= 0 || h <= 0) {
+        continue;
+      }
+
+      if (item.src) {
+        try {
+          const img = await loadImageForCanvas(item.src, objectUrls, cache);
+          if (img) {
+            drawContain(ctx, img, x, y, w, h);
+            continue;
+          }
+        } catch (err) {
+          // Fallback to placeholder.
+        }
+      }
+
+      ctx.fillStyle = "#f6e7d8";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#8f6e56";
+      ctx.font = "700 54px Archivo, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(SLOT_ICONS[item.entry.slot] || "?", x + w / 2, y + h / 2);
+    }
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) {
+      throw new Error("Export failed");
+    }
+
+    const url = URL.createObjectURL(blob);
+    const date = new Date();
+    const ymd = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fairypeony-outfit-${ymd}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  } finally {
+    objectUrls.forEach((u) => URL.revokeObjectURL(u));
+  }
+}
+
+async function handleSaveImage() {
+  if (!els.saveBtn) {
+    return;
+  }
+  const prevText = els.saveBtn.textContent;
+  els.saveBtn.disabled = true;
+  els.saveBtn.textContent = "Saving...";
+
+  try {
+    await exportBoardImage();
+  } catch (err) {
+    console.error(err);
+    alert("Couldn't save the image. Some image hosts block exporting to PNG.");
+  } finally {
+    els.saveBtn.textContent = prevText;
+    updateSaveButtonState();
+  }
+}
+
 function init() {
   renderFilters();
   renderCatalog();
@@ -643,6 +847,7 @@ function init() {
   renderSummary();
   bindDnD();
   bindCatalogInfiniteScroll();
+  updateSaveButtonState();
 
   if (products.length === 0 && els.catalogMeta) {
     els.catalogMeta.textContent =
@@ -665,6 +870,18 @@ function init() {
   });
 
   els.randomizeBtn.addEventListener("click", randomizeLook);
+
+  if (els.saveBtn) {
+    els.saveBtn.addEventListener("click", () => {
+      handleSaveImage();
+    });
+  }
+
+  if (els.boardSaveBtn) {
+    els.boardSaveBtn.addEventListener("click", () => {
+      handleSaveImage();
+    });
+  }
 }
 
 init();
